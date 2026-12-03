@@ -1,29 +1,59 @@
 import type { Product } from "../data/products";
 
-export type SortOrder = "asc" | "desc";
+export type SortOrder = "default" | "asc" | "desc";
+export type StockStatus = "all" | "in_stock" | "low_stock";
 
 export type ProductFilter = {
   keyword?: string;
   category?: string;
+  minPrice?: number;
   maxPrice?: number;
-  sort?: SortOrder;
+  stockStatus?: StockStatus;
   inStockOnly?: boolean;
+  sort?: SortOrder;
 };
 
 export function getCategories(products: Product[]): string[] {
   return [...new Set(products.map((p) => p.category))];
 }
 
-export function filterProducts(products: Product[], filter: ProductFilter = {}): Product[] {
-  const { keyword = "", category, maxPrice, sort, inStockOnly } = filter;
+export function filterProducts(
+  products: Product[],
+  filter: ProductFilter = {}
+): Product[] {
+  const {
+    keyword = "",
+    category,
+    minPrice,
+    maxPrice,
+    stockStatus = "all",
+    inStockOnly = false,
+    sort = "default",
+  } = filter;
   const kw = keyword.trim().toLowerCase();
 
   const result = products.filter((p) => {
-    const matchKeyword = p.name.toLowerCase().includes(kw);
+    const matchKeyword =
+      !kw ||
+      p.name.toLowerCase().includes(kw) ||
+      p.category.toLowerCase().includes(kw) ||
+      (p.description?.toLowerCase().includes(kw) ?? false);
     const matchCategory = !category || p.category === category;
-    const matchPrice = maxPrice === undefined || p.price <= maxPrice;
-    const matchStock = !inStockOnly || p.stock > 0;
-    return matchKeyword && matchCategory && matchPrice && matchStock;
+    const matchMinPrice = minPrice === undefined || p.price >= minPrice;
+    const matchMaxPrice = maxPrice === undefined || p.price <= maxPrice;
+    const matchStock =
+      (!inStockOnly || p.stock > 0) &&
+      (stockStatus === "all" ||
+        (stockStatus === "in_stock" && p.stock > 0) ||
+        (stockStatus === "low_stock" && p.stock >= 1 && p.stock <= 5));
+
+    return (
+      matchKeyword &&
+      matchCategory &&
+      matchMinPrice &&
+      matchMaxPrice &&
+      matchStock
+    );
   });
 
   if (sort === "asc") return [...result].sort((a, b) => a.price - b.price);
@@ -31,8 +61,6 @@ export function filterProducts(products: Product[], filter: ProductFilter = {}):
   return result;
 }
 
-
-// 1. Tìm sản phẩm trong khoảng giá [min, max]
 export function searchByPriceRange(
   products: Product[],
   min: number,
@@ -41,7 +69,6 @@ export function searchByPriceRange(
   return products.filter((p) => p.price >= min && p.price <= max);
 }
 
-// 2. Đếm số lượng sản phẩm theo từng danh mục bằng reduce
 export function groupByCategory(products: Product[]): Record<string, number> {
   return products.reduce<Record<string, number>>((acc, product) => {
     const cat = product.category;
